@@ -101,7 +101,16 @@ def run_cmd(cmd):
         log("run_cmd %r failed: %r" % (cmd, e))
 
 
+def pidfile_path():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "basalt-hook.pid")
+
+
 def main():
+    try:
+        with open(pidfile_path(), "w") as f:
+            f.write(str(os.getpid()))
+    except Exception:
+        pass
     log("hook watcher 启动 (cooldown=%ss)" % COOLDOWN)
 
     state = {"proc": "", "full": False}
@@ -170,9 +179,15 @@ def main():
     threading.Thread(target=worker, daemon=True).start()
 
     msg = wintypes.MSG()
-    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
-        user32.TranslateMessage(ctypes.byref(msg))
-        user32.DispatchMessageW(ctypes.byref(msg))
+    try:
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+    finally:
+        try:
+            os.remove(pidfile_path())
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
