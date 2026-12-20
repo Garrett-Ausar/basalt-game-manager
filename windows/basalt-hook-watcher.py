@@ -76,7 +76,8 @@ def wsl_cat(name):
     try:
         out = subprocess.run(WSL + ["cat ~/basalt-src/%s 2>/dev/null" % name],
                              capture_output=True, text=True, timeout=10,
-                             encoding="utf-8", errors="replace")
+                             encoding="utf-8", errors="replace",
+                             creationflags=0x08000000)   # CREATE_NO_WINDOW：不让 wsl.exe 弹 shell 窗
         return out.stdout
     except Exception:
         return ""
@@ -94,7 +95,8 @@ def norm(p):
 
 def run_cmd(cmd):
     try:
-        subprocess.run(WSL + [cmd], capture_output=True, timeout=480)
+        subprocess.run(WSL + [cmd], capture_output=True, timeout=480,
+                       creationflags=0x08000000)   # 同样：别弹 shell 窗
     except Exception as e:
         log("run_cmd %r failed: %r" % (cmd, e))
 
