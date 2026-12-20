@@ -45,6 +45,7 @@ Windows                                   WSL2 (Linux)
 | `wsl/basalt-load` / `wsl/basalt-unload` | WSL `~/.local/bin/` | 手动 load / unload |
 | `wsl/status.py` | WSL `~/basalt-src/` | 一行 JSON 状态（GUI 读） |
 | `wsl/start-basalt.sh` | WSL `~/basalt-src/` | 启动 basalt serve（4 槽 1M / kv nvfp4 / idle-unload 1800） |
+| `windows/basalt-hook-watcher.py` | Windows | **事件驱动**检测（`SetWinEventHook` 前台切换）——替代 WSL 的 20s 轮询 watcher |
 | `config/providers.example.json` | → `~/basalt-src/providers.json` | 转发配置 |
 | `config/*.example.txt` | → `~/basalt-src/{games,exempt,exclude}.txt` | 名单 |
 
@@ -139,6 +140,21 @@ providers:
 | `exempt.txt` | 豁免：全屏也不触发游戏模式（**文游 / 模拟游戏用这个**） |
 | `games.txt` | 游戏名单：窗口化（非全屏）游戏靠它兜底触发 |
 | `exclude.txt` | 排除：全屏也不算游戏（浏览器 / 播放器 / 办公 / IDE） |
+
+## 事件驱动（hook）版 —— 推荐
+
+`windows/basalt-hook-watcher.py`（Windows 侧，Python + ctypes）用 `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`
+监听前台窗口切换，只在**切换的那一刻**判断全屏 → 调 `basalt-game on/off`。
+相比 `wsl/game-watcher.sh`（20s 轮询、每次起 PowerShell ~2.3s）：零轮询、响应即时、常驻 ~17 MB。
+
+```powershell
+pythonw.exe windows/basalt-hook-watcher.py    # 后台常驻，日志 basalt-hook.log
+```
+
+- 名单走 `wsl cat` 读 `~/basalt-src/{exempt,games,exclude}.txt`（10s 缓存），跟 WSL 版通用
+- 环境变量：`GAME_COOLDOWN_SECONDS`（默认 60）、`BASALT_GAME_CMD`（默认 `basalt-game`，测试可设 `echo DRY`）
+- 进程名比较前会去掉 `.exe`（名单里不要带）
+- ⚠️ **和 `game-watcher.sh` 二选一**，不要同时跑（两个 watcher 会互相打架）
 
 ## 工作原理
 
