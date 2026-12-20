@@ -278,6 +278,13 @@ class App(tk.Tk):
         self._busy = False
         self.after(0, lambda: fn(*a))
 
+    # 动作类（探测/模式/日志）不走 _busy：独立线程，不会被 refresh 吞掉
+    def _spawn(self, fn):
+        threading.Thread(target=fn, daemon=True).start()
+
+    def _done(self, fn, *a):
+        self.after(0, lambda: fn(*a))
+
     # ── 刷新 ───────────────────────────────────
     def refresh(self):
         self._bg(self._refresh_worker)
@@ -333,23 +340,25 @@ class App(tk.Tk):
 
     # ── 按钮 ───────────────────────────────────
     def do_mode(self, what):
-        self._bg(lambda: self._mode_worker(what))
+        self.lbl_probe.configure(text="处理中…")
+        self._spawn(lambda: self._mode_worker(what))
 
     def _mode_worker(self, what):
         out = wsl("basalt-game %s 2>&1" % what, timeout=420)
-        self._bg_done(lambda: self._after_mode(out))
+        self._done(self._after_mode, out)
 
     def _after_mode(self, out):
         self.lbl_probe.configure(text="操作返回：" + out.replace("\n", " ")[:200])
         self.refresh()
 
     def probe_click(self):
-        self._bg(self._probe_worker)
+        self.lbl_probe.configure(text="探测中…")
+        self._spawn(self._probe_worker)
 
     def _probe_worker(self):
         d = ps_detect()
         lastlog = wsl("tail -1 ~/basalt-game.log 2>/dev/null", timeout=10)
-        self._bg_done(self._apply_probe, d, lastlog)
+        self._done(self._apply_probe, d, lastlog)
 
     def _apply_probe(self, d, lastlog):
         if not d:
@@ -370,11 +379,11 @@ class App(tk.Tk):
         self.lbl_probe.configure(text=txt + "   |  " + lastlog[:80])
 
     def show_log(self):
-        self._bg(self._log_worker)
+        self._spawn(self._log_worker)
 
     def _log_worker(self):
         logs = wsl("tail -40 ~/basalt-game.log 2>/dev/null", timeout=10)
-        self._bg_done(lambda: self._show_log(logs))
+        self._done(self._show_log, logs)
 
     def _show_log(self, logs):
         win = tk.Toplevel(self)
