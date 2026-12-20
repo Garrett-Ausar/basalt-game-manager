@@ -23,6 +23,11 @@ try:
 except Exception:
     HAS_TRAY = False
 
+try:
+    import scan_games
+except Exception:
+    scan_games = None
+
 DETECT_PS1 = os.environ.get("BASALT_DETECT_PS1", r"D:/Tools/detect-game.ps1")
 WSL = ["wsl.exe", "-e", "bash", "-lc"]
 NO_WINDOW = 0x08000000
@@ -276,6 +281,7 @@ class App(tk.Tk):
         self.btn_probe.pack(side="left", padx=2)
         ttk.Button(bf, text="刷新", command=self.refresh).pack(side="left", padx=2)
         ttk.Button(bf, text="日志", command=self.show_log).pack(side="left", padx=2)
+        ttk.Button(bf, text="扫描本机游戏", command=self.scan_click).pack(side="left", padx=2)
         ttk.Button(bf, text="隐藏到托盘", command=self.hide_to_tray).pack(side="right", padx=2)
 
         self.lbl_probe = ttk.Label(self, text="未探测", foreground="#666666")
@@ -506,6 +512,75 @@ class App(tk.Tk):
         else:
             txt += " → 不触发（非全屏）"
         self.lbl_probe.configure(text=txt + "   |  " + lastlog[:80])
+
+    # ── 扫描本机游戏 ────────────────────────────
+    def scan_click(self):
+        self.lbl_probe.configure(text="扫描本机游戏库…（Steam/Epic/GOG/Ubisoft/EA）")
+        self._spawn(self._scan_worker)
+
+    def _scan_worker(self):
+        gs = []
+        try:
+            if scan_games is not None:
+                gs = scan_games.scan_all()
+        except Exception:
+            gs = []
+        self._done(self._show_scan_window, gs)
+
+    def _show_scan_window(self, gs):
+        if not gs:
+            messagebox.showinfo("扫描", "没扫到游戏（或者 scan_games 模块不可用）")
+            return
+        win = tk.Toplevel(self)
+        win.title("本机游戏（%d）" % len(gs))
+        win.geometry("1000x600")
+        cols = ("name", "platform", "exe", "dir")
+        labels = {"name": "名称", "platform": "平台", "exe": "exe", "dir": "目录"}
+        widths = {"name": 260, "platform": 70, "exe": 170, "dir": 460}
+        tv = ttk.Treeview(win, columns=cols, show="headings")
+        for c in cols:
+            tv.heading(c, text=labels[c])
+            tv.column(c, width=widths[c], anchor="w")
+        vs = ttk.Scrollbar(win, orient="vertical", command=tv.yview)
+        tv.configure(yscrollcommand=vs.set)
+        tv.pack(side="top", fill="both", expand=True)
+        vs.pack(side="right", fill="y")
+        for i, g in enumerate(gs):
+            tv.insert("", "end", iid=str(i),
+                      values=(g.get("name", ""), g.get("platform", ""),
+                              g.get("exe", ""), g.get("dir", "")))
+        self.scan_tree = tv
+        bf = ttk.Frame(win)
+        bf.pack(side="bottom", fill="x", pady=4)
+        ttk.Button(bf, text="把选中加入 games.txt",
+                   command=lambda: self._scan_add("games.txt")).pack(side="left", padx=4)
+        ttk.Button(bf, text="把选中加入 exempt.txt",
+                   command=lambda: self._scan_add("exempt.txt")).pack(side="left", padx=4)
+        ttk.Button(bf, text="关闭", command=win.destroy).pack(side="right", padx=4)
+
+    def _scan_add(self, which):
+        tv = getattr(self, "scan_tree", None)
+        if tv is None:
+            return
+        exes = []
+        for iid in tv.selection():
+            vals = tv.item(iid).get("values") or []
+            if len(vals) >= 3:
+                e = str(vals[2]).strip().lower()
+                if e.endswith(".exe"):
+                    e = e[:-4]
+                if e and e not in exes:
+                    exes.append(e)
+        if not exes:
+            messagebox.showinfo("提示", "先在列表里选中行")
+            return
+        cur = wsl("cat ~/basalt-src/%s 2>/dev/null" % which, timeout=15)
+        have = {l.split("#")[0].strip().lower() for l in cur.splitlines() if l.split("#")[0].strip()}
+        new = [e for e in exes if e not in have]
+        if new:
+            alltxt = (cur.rstrip("\n") + "\n" if cur.strip() else "") + "\n".join(new) + "\n"
+            wsl("cat > ~/basalt-src/%s" % which, timeout=15, inp=alltxt)
+        messagebox.showinfo("已加入", "%s: %s" % (which, ", ".join(new) if new else "（已存在）"))
 
     def show_log(self):
         self._spawn(self._log_worker)

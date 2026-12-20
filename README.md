@@ -13,6 +13,7 @@
 - **GUI**：主窗口（状态 / 立即探测 / 名单 / 转发配置 / 日志）+ 置顶悬浮窗（游戏模式自动隐藏）+ 系统托盘
 - **手动**：`basalt-game on|off|status`、`basalt-probe`、`basalt-load` / `basalt-unload`
 - **热配置**：`providers.json` 改完即生效（代理按 mtime 重读，不用重启）
+- **本机游戏库扫描**（`gui/scan_games.py`）：Steam / Epic / GOG / Ubisoft / EA + 自定义目录 → 列表窗口 → 选中一键加入 `games.txt` / `exempt.txt`
 
 ## 架构
 
