@@ -1,0 +1,33 @@
+#!/bin/bash
+# basalt-probe —— 立即探测前台窗口，判断会不会触发游戏模式（GUI「立即探测」的命令行版）
+set -u
+PS1="${BASALT_DETECT_PS1:-D:/Tools/detect-game.ps1}"
+js=$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PS1" 2>/dev/null | tr -d "\r" | tail -1)
+if [ -z "$js" ]; then echo "探测失败：detect-game.ps1 无输出"; exit 1; fi
+echo "$js"
+echo "$js" | python3 -c '
+import json, sys, os
+d = json.load(sys.stdin)
+proc = (d.get("proc") or "").lower()
+full = bool(d.get("full"))
+base = os.path.expanduser("~/basalt-src/")
+DEFAULT = "chrome msedge firefox brave opera operagx vlc potplayer mpv mpc-hc64 excel word powerpnt outlook zoom teams dingtalk wxwork feishu code idea64 pycharm64 explorer chatgpt hermes wt"
+def names(p):
+    try:
+        return {l.split("#")[0].strip().lower() for l in open(p) if l.split("#")[0].strip()}
+    except Exception:
+        return set()
+ex = names(base + "exempt.txt")
+exx = names(base + "exclude.txt") or set(DEFAULT.split())
+gm = names(base + "games.txt")
+if proc in ex:
+    print("结论: 豁免名单 → 不触发（继续本地 Basalt）")
+elif proc in gm:
+    print("结论: games.txt 名单 → 会触发游戏模式")
+elif full and proc not in exx:
+    print("结论: 全屏且不在排除名单 → 会触发游戏模式")
+elif full:
+    print("结论: 全屏但在排除名单 → 不触发")
+else:
+    print("结论: 非全屏 → 不触发")
+'

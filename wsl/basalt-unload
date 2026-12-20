@@ -1,0 +1,24 @@
+#!/bin/bash
+# basalt-unload —— 手动卸载模型（进程保留，显存内存释放）
+# 用法: basalt-unload          （默认 http://127.0.0.1:8090）
+#       BASALT_URL=... basalt-unload
+# 返回 {"status":"unloaded"} 或 409 busy（有请求在跑）
+URL="${BASALT_URL:-http://127.0.0.1:8090}"
+
+if ! curl -s -m 3 -o /dev/null "$URL/v1/models" 2>/dev/null; then
+    echo "服务没起（$URL 无响应）。先跑: bash ~/basalt-src/start-basalt.sh" >&2
+    exit 1
+fi
+
+resp=$(curl -s -m 60 -X POST "$URL/unload" -H "Content-Type: application/json" -d '{}')
+code=$?
+if [ $code -ne 0 ]; then
+    echo "失败（curl exit $code）" >&2
+    exit $code
+fi
+echo "$resp"
+
+# 顺带报一下释放后的显存
+if command -v nvidia-smi >/dev/null 2>&1; then
+    echo "显存: $(nvidia-smi --query-gpu=memory.used --format=csv,noheader)"
+fi

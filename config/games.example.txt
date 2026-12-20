@@ -1,0 +1,7 @@
+# 游戏进程名（每行一个，不区分大小写）
+# 对照 Windows 的 tasklist 进程名（任务管理器「详细信息」里的 exe 名）
+# 示例：
+# Cyberpunk2077.exe
+# cs2.exe
+# GenshinImpact.exe
+#   ↑ 删除 # 改成你的游戏进程名。写一个就生效一个。

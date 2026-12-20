@@ -1,0 +1,16 @@
+{
+  "_readme": "游戏模式/普通模式的转发目标。改完保存即生效（代理按文件修改时间热读，不用重启）。base_url 可以填云端服务商，也可以填本地已部署的 agent 中转服务（如 http://127.0.0.1:9000/v1）。api_key 直接填，或用 api_key_env 指环境变量名（也会去 Hermes 的 .env 里找）。",
+  "game": {
+    "base_url": "https://opencode.ai/zen/go/v1",
+    "model": "deepseek-v4.1-flash",
+    "api_key_env": "OPENCODE_GO_API_KEY",
+    "api_key": "",
+    "headers": {
+      "x-opencode-session": "hermes-basalt-proxy"
+    }
+  },
+  "local": {
+    "base_url": "http://127.0.0.1:8090",
+    "model": "Qwen4-35B-A3B Uncensored"
+  }
+}

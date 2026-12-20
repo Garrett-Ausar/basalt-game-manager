@@ -1,0 +1,25 @@
+#!/bin/bash
+# basalt-load —— 手动把模型加载进显存
+# 用法: basalt-load            （默认 http://127.0.0.1:8090）
+#       BASALT_URL=... basalt-load
+# 注意: 会阻塞约 88 秒（读 19.6 GiB 权重），返回 {"status":"loaded"} 即完成
+URL="${BASALT_URL:-http://127.0.0.1:8090}"
+
+if ! curl -s -m 3 -o /dev/null "$URL/v1/models" 2>/dev/null; then
+    echo "服务没起（$URL 无响应）。先跑: bash ~/basalt-src/start-basalt.sh" >&2
+    exit 1
+fi
+
+echo "加载中（约 88 秒）..."
+resp=$(curl -s -m 300 -X POST "$URL/load" \
+    -H "Content-Type: application/json" -d '{}')
+code=$?
+if [ $code -ne 0 ]; then
+    echo "失败（curl exit $code）" >&2
+    exit $code
+fi
+echo "$resp"
+
+if command -v nvidia-smi >/dev/null 2>&1; then
+    echo "显存: $(nvidia-smi --query-gpu=memory.used --format=csv,noheader)"
+fi

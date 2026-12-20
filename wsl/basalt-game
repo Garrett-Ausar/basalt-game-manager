@@ -1,0 +1,62 @@
+#!/bin/bash
+# basalt-game —— 游戏模式开关
+#   basalt-game on       代理切 OpenCodeGo，Basalt 卸载（显存/内存释放）
+#   basalt-game off      代理切回 Basalt，load + 预热
+#   basalt-game status   看当前状态
+set -u
+
+URL="${BASALT_URL:-http://127.0.0.1:8090}"
+PROXY="${BASALT_PROXY_URL:-http://127.0.0.1:8000}"
+FLAG="${BASALT_GAME_FLAG:-$HOME/basalt-src/.game_mode}"
+LOG="${BASALT_GAME_LOG:-$HOME/basalt-game.log}"
+
+log() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
+status_json() {
+    curl -s -m 5 "$URL/v1/models" 2>/dev/null | \
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["status"]["value"])' 2>/dev/null
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+on)
+    touch "$FLAG"
+    msg="game ON -> 代理切 OpenCodeGo"
+    st=$(status_json)
+    if [ -n "$st" ]; then
+        r=$(curl -s -m 60 -X POST "$URL/unload" -H "Content-Type: application/json" -d '{}')
+        msg="$msg | Basalt unload: $r"
+    else
+        msg="$msg | 8090 无响应（无进程）"
+    fi
+    echo "$msg"; log "$msg"
+    nvidia-smi --query-gpu=memory.used --format=csv,noheader 2>/dev/null | sed 's/^/显存: /'
+    ;;
+off)
+    rm -f "$FLAG"
+    st=$(status_json)
+    msg="game OFF -> 代理切回 Basalt"
+    if [ -z "$st" ]; then
+        msg="$msg | 8090 无响应（先跑 start-basalt.sh）"
+        echo "$msg"; log "$msg"; exit 1
+    fi
+    if [ "$st" = "unloaded" ]; then
+        echo "load 模型（约 88 秒）..."
+        r=$(curl -s -m 300 -X POST "$URL/load" -H "Content-Type: application/json" -d '{}')
+        msg="$msg | load: $r"
+    fi
+    echo "$msg"; log "$msg"
+    echo "预热（nvfp4 首次 JIT 约 100 秒；已热则秒回）..."
+    w=$(curl -s -m 500 -o /dev/null -w "%{http_code} %{time_total}s" \
+        "$PROXY/v1/chat/completions" -H "Content-Type: application/json" \
+        -d '{"model":"Qwen4-35B-A3B-Uncensored","messages":[{"role":"user","content":"warmup"}],"max_tokens":1}')
+    echo "预热: $w"; log "预热: $w"
+    ;;
+status)
+    if [ -f "$FLAG" ]; then echo "游戏模式: ON（代理->OpenCodeGo）"; else echo "游戏模式: OFF（代理->Basalt）"; fi
+    echo "Basalt(8090): $(status_json)"; echo "(空 = 无响应)"
+    curl -s -m 5 "$PROXY/health" 2>/dev/null; echo
+    nvidia-smi --query-gpu=memory.used --format=csv,noheader 2>/dev/null | sed 's/^/显存: /'
+    ;;
+*)
+    echo "用法: basalt-game on|off|status"; exit 1 ;;
+esac
