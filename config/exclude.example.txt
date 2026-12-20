@@ -1,24 +1,29 @@
 # 排除名单 —— 全屏也不算游戏（不触发游戏模式）
 # 每行一个进程名，不区分大小写，不要写 .exe 后缀
-# 这份文件存在就完全替代内置默认名单（默认：chrome msedge firefox brave opera
-#   operagx vlc potplayer mpv mpc-hc64 excel word powerpnt outlook zoom teams
-#   dingtalk wxwork feishu code idea64 pycharm64 explorer chatgpt hermes wt）
 chrome
 msedge
 firefox
 brave
 opera
 operagx
+vivaldi
 vlc
 potplayer
+potplayermini
+potplayermini64
 mpv
 mpc-hc64
+mpc-be
+mpc-be64
+wmplayer
+video.ui
 excel
 word
 powerpnt
 outlook
 zoom
 teams
+ms-teams
 dingtalk
 wxwork
 feishu
@@ -29,3 +34,21 @@ explorer
 chatgpt
 hermes
 wt
+nvidia app
+dwm
+logonui
+lockapp
+shellexperiencehost
+searchhost
+applicationframehost
+winlogon
+csrss
+snippingtool
+screenclippinghost
+mstsc
+msrdc
+discord
+obs64
+obs32
+photos
+claude

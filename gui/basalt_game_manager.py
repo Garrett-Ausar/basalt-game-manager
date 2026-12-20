@@ -34,8 +34,11 @@ HOOK_PIDFILE = os.environ.get("BASALT_HOOK_PIDFILE",
 
 
 def hook_pid():
-    """活着的 hook watcher PID（PID 文件 + OpenProcess 校验），否则 None"""
+    """活着的 hook watcher PID（PID 文件 + mtime 心跳 + OpenProcess 校验），否则 None"""
     try:
+        st = os.stat(HOOK_PIDFILE)
+        if time.time() - st.st_mtime > 30:      # 心跳过期 → 当它死了（防 PID 复用）
+            return None
         with open(HOOK_PIDFILE) as f:
             pid = int(f.read().strip())
     except Exception:
