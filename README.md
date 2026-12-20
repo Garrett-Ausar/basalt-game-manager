@@ -155,6 +155,7 @@ pythonw.exe windows/basalt-hook-watcher.py    # 后台常驻，日志 basalt-hoo
 - 环境变量：`GAME_COOLDOWN_SECONDS`（默认 60）、`BASALT_GAME_CMD`（默认 `basalt-game`，测试可设 `echo DRY`）
 - 进程名比较前会去掉 `.exe`（名单里不要带）
 - ⚠️ **和 `game-watcher.sh` 二选一**，不要同时跑（两个 watcher 会互相打架）
+- 探测逻辑借鉴：`biobuch/rewind`（MonitorFromWindow 全屏 + engine class 启发）、`its-lemon/ikoch`（Alt+Tab 宽限）、`Layellie/StandbyAndTimer`（排除名单）
 - **由 GUI 管**：主窗口有「事件驱动监测（hook）」勾选框 + 状态（PID/已停止）——启动 GUI 自动拉起，勾掉即停，退出 GUI 时停 hook（hook 自己写 `basalt-hook.pid`）。
 
 ## 工作原理
