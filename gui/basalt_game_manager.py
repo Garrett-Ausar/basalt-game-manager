@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
 
@@ -25,6 +26,90 @@ except Exception:
 DETECT_PS1 = os.environ.get("BASALT_DETECT_PS1", r"D:/Tools/detect-game.ps1")
 WSL = ["wsl.exe", "-e", "bash", "-lc"]
 NO_WINDOW = 0x08000000
+
+# ── hook watcher（事件驱动检测）的启停：归 GUI 管 ──────────────
+HOOK_SCRIPT = os.environ.get("BASALT_HOOK_SCRIPT", r"D:\Tools\basalt-hook-watcher.py")
+HOOK_PIDFILE = os.environ.get("BASALT_HOOK_PIDFILE",
+                              os.path.join(os.path.dirname(HOOK_SCRIPT), "basalt-hook.pid"))
+
+
+def hook_pid():
+    """活着的 hook watcher PID（PID 文件 + OpenProcess 校验），否则 None"""
+    try:
+        with open(HOOK_PIDFILE) as f:
+            pid = int(f.read().strip())
+    except Exception:
+        return None
+    try:
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)
+        if h:
+            k32.CloseHandle(h)
+            return pid
+    except Exception:
+        pass
+    return None
+
+
+def _find_pythonw():
+    import glob
+    import shutil
+    env = os.environ.get("BASALT_PYTHONW", "")
+    if env and os.path.exists(env):
+        return env
+    for n in ("pythonw", "pythonw.exe"):
+        p = shutil.which(n)
+        if p:
+            return p
+    for n in ("python", "python.exe"):
+        p = shutil.which(n)
+        if p:
+            w = os.path.join(os.path.dirname(p), "pythonw.exe")
+            return w if os.path.exists(w) else p
+    la = os.environ.get("LOCALAPPDATA", "")
+    cands = []
+    if la:
+        cands += glob.glob(os.path.join(la, "hermes", "tools", "python-*", "pythonw.exe"))
+        cands += glob.glob(os.path.join(la, "Programs", "Python", "Python*", "pythonw.exe"))
+    cands += glob.glob(r"C:\Python*\pythonw.exe")
+    for c in cands:
+        if os.path.exists(c):
+            return c
+    return None
+
+
+def hook_start():
+    """起 hook watcher（无窗），等 PID 文件出现"""
+    if hook_pid():
+        return True
+    py = _find_pythonw()
+    if not py or not os.path.exists(HOOK_SCRIPT):
+        return False
+    try:
+        subprocess.Popen([py, HOOK_SCRIPT],
+                         creationflags=NO_WINDOW | 0x00000008 | 0x00000200,
+                         close_fds=True)
+    except Exception:
+        return False
+    for _ in range(25):
+        time.sleep(0.15)
+        if hook_pid():
+            return True
+    return False
+
+
+def hook_stop():
+    pid = hook_pid()
+    if pid:
+        try:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                           capture_output=True, creationflags=NO_WINDOW)
+        except Exception:
+            pass
+    try:
+        os.remove(HOOK_PIDFILE)
+    except OSError:
+        pass
 
 GWL_EXSTYLE = -20
 WS_EX_LAYERED = 0x00080000
@@ -169,6 +254,12 @@ class App(tk.Tk):
         self.lbl_gpu.grid(row=2, column=0, sticky="w", pady=2)
         self.lbl_time = ttk.Label(frm, text="")
         self.lbl_time.grid(row=2, column=1, sticky="w", pady=2)
+        self.var_hook = tk.BooleanVar(value=True)
+        self.chk_hook = ttk.Checkbutton(frm, text="事件驱动监测（hook）", variable=self.var_hook,
+                                        command=self._hook_toggle)
+        self.chk_hook.grid(row=3, column=0, sticky="w", pady=2)
+        self.lbl_hook = ttk.Label(frm, text="hook：…")
+        self.lbl_hook.grid(row=3, column=1, sticky="w", pady=2)
         frm.columnconfigure(1, weight=1)
 
         # ── 按钮区 ──────────────────────────────
@@ -257,6 +348,10 @@ class App(tk.Tk):
     def quit_all(self):
         self._quitting = True
         try:
+            hook_stop()
+        except Exception:
+            pass
+        try:
             if self.tray:
                 self.tray.stop()
         except Exception:
@@ -321,13 +416,44 @@ class App(tk.Tk):
             self.lbl_basalt.configure(text="Basalt：%s" % (d.get("basalt") or "无响应"))
             self.lbl_proxy.configure(text="代理：%s" % (d.get("proxy") or "?"))
             self.lbl_gpu.configure(text="显存：%s MiB" % (d.get("gpu") or "?"))
-            self.lbl_time.configure(text="刷新于 %s" % __import__("time").strftime("%H:%M:%S"))
+            self.lbl_time.configure(text="刷新于 %s" % time.strftime("%H:%M:%S"))
+            hp = hook_pid()
+            self.lbl_hook.configure(text=("hook：运行中 (PID %d)" % hp) if hp else "hook：已停止")
+            if self.var_hook.get() and not hp:
+                self._spawn(self._hook_ensure_worker)
         else:
             self.lbl_mode.configure(text="游戏模式：无法获取 WSL 状态")
         self.txt_log.configure(state="normal")
         self.txt_log.delete("1.0", "end")
         self.txt_log.insert("end", logs + "\n")
         self.txt_log.configure(state="disabled")
+
+    # ── hook 启停 ──────────────────────────────
+    def _hook_toggle(self):
+        on = bool(self.var_hook.get())
+        self._spawn(lambda: self._hook_toggle_worker(on))
+
+    def _hook_toggle_worker(self, on):
+        if on:
+            hook_start()
+        else:
+            hook_stop()
+        self._done(self._hook_refresh_label)
+
+    def _hook_ensure_worker(self):
+        if self.var_hook.get() and not hook_pid():
+            hook_start()
+        self._done(self._hook_refresh_label)
+
+    def _hook_refresh_label(self):
+        hp = hook_pid()
+        if hp:
+            t = "hook：运行中 (PID %d)" % hp
+        elif self.var_hook.get():
+            t = "hook：已停止（等待拉起）"
+        else:
+            t = "hook：已停止"
+        self.lbl_hook.configure(text=t)
 
     # ── 名单读写 ───────────────────────────────
     def save_list(self, fname):
